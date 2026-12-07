@@ -3,6 +3,19 @@ package Model;
 import com.google.common.hash.Hashing;
 import java.nio.charset.StandardCharsets;
 
+/**
+ * Estrutura de dados probabilística para estimativa de cardinalidade.
+ *
+ * <p>O HyperLogLog divide cada hash em duas partes: os {@code b} bits mais
+ * significativos escolhem um dos {@code m = 2^b} registradores e os bits
+ * restantes determinam a quantidade de zeros à esquerda armazenada nele.
+ * A estimativa final combina os registradores pela média harmônica e usa
+ * Linear Counting quando a cardinalidade é baixa.</p>
+ *
+ * <p>A precisão relativa esperada é de aproximadamente
+ * {@code 1.04 / sqrt(m)}; o consumo de memória é O(m), independente do
+ * número de elementos inseridos.</p>
+ */
 public class HyperLogLog {
 
     private final int[] register;
@@ -10,6 +23,12 @@ public class HyperLogLog {
     private final int tamanho; // calculado a partir do bits de precisao
     private final double alphaMM;
 
+    /**
+     * Cria uma instância vazia do HyperLogLog.
+     *
+     * @param b precisão em bits; define {@code m = 2^b} registradores
+     *          (valores típicos ficam entre 4 e 16)
+     */
     public HyperLogLog(int b){
         this.bits = b;
         this.tamanho = 1 << b; // operação bitwise para fazer potencia de 2 a b;
@@ -19,6 +38,12 @@ public class HyperLogLog {
         this.alphaMM = calcularAlphaMM(tamanho);
     }
 
+    /**
+     * Insere um valor na estrutura, atualizando o registrador correspondente
+     * quando a nova sequência de zeros é maior que a armazenada.
+     *
+     * @param dado valor textual a ser contabilizado
+     */
     public void inserir (String dado){
         int hash = calcularHash(dado);
 
@@ -32,6 +57,12 @@ public class HyperLogLog {
     }
 
 
+    /**
+     * Calcula a estimativa de cardinalidade a partir do estado atual dos
+     * registradores.
+     *
+     * @return número estimado de itens únicos, arredondado para {@code long}
+     */
     public long estimarCardinalidade(){
         double somaHarmonica = 0;
 
@@ -53,7 +84,7 @@ public class HyperLogLog {
 
             // Só aplica se houver vazios para evitar divisão por zero
             if (registradoresVazios != 0) {
-                estimativa = tamanho * Math.log((double) tamanho / registradoresVazios); // linear couting
+                estimativa = tamanho * Math.log((double) tamanho / registradoresVazios); // linear counting
             }
         }
 
@@ -89,19 +120,30 @@ public class HyperLogLog {
                 .asInt();
     }
 
-    // puxa o vetor da RAM para podermos mandar pro banco
+    /**
+     * Expõe o vetor interno de registradores para persistência.
+     *
+     * @return referência ao vetor de registradores
+     */
     public int[] getRegister() {
         return this.register;
     }
 
-    // injeta os dados que vieram do banco direto na RAM
+    /**
+     * Restaura o estado dos registradores a partir de um vetor persistido.
+     * Se o tamanho não corresponder ao esperado, o estado é ignorado.
+     *
+     * @param estadoSalvo registradores previamente salvos no banco
+     */
     public void carregarEstadoDoBanco(int[] estadoSalvo) {
         if (estadoSalvo != null && estadoSalvo.length == this.tamanho) {
             System.arraycopy(estadoSalvo, 0, this.register, 0, this.tamanho);
         }
     }
 
-    // Zera todos os registradores na memória
+    /**
+     * Zera todos os registradores, reiniciando a contagem de cardinalidade.
+     */
     public void zerar() {
         java.util.Arrays.fill(this.register, 0);
     }
